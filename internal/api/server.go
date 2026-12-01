@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"stroycalc/internal/calc/wood"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,6 +21,7 @@ func (s *Server) Routes() http.Handler {
 	r.Use(middleware.Logger, middleware.Recoverer)
 
 	r.Get("/health", s.health)
+	r.Get("/api/nsi/wood", s.woodNSI)
 	r.Post("/api/calc/wood/tension", s.woodTension)
 	r.Get("/api/history", s.history)
 	r.Handle("/*", http.FileServer(http.Dir("web")))
@@ -44,31 +43,6 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"status": "ok"})
-}
-
-func (s *Server) woodTension(w http.ResponseWriter, r *http.Request) {
-	var in wood.TensionInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "некорректный формат данных"})
-		return
-	}
-	res, err := wood.Tension(in) // серверная валидация внутри
-	if err != nil {
-		writeJSON(w, 422, map[string]string{"error": err.Error()})
-		return
-	}
-
-	saved := true
-	inJSON, _ := json.Marshal(in)
-	resJSON, _ := json.Marshal(res)
-	_, err = s.DB.Exec(r.Context(),
-		`INSERT INTO calculations (calc_type, input, result) VALUES ($1, $2, $3)`,
-		"wood.tension", inJSON, resJSON)
-	if err != nil {
-		slog.Error("save calculation", "err", err) // детали только в лог, не клиенту
-		saved = false
-	}
-	writeJSON(w, 200, map[string]any{"result": res, "saved": saved})
 }
 
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
